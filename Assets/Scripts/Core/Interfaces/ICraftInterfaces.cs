@@ -31,4 +31,11 @@ namespace CraftSystem.Core
     {
         Task<CraftResult> ProcessCraftAsync(List<ItemData> ingredients);
     }
+
+    // Новый интерфейс для сохранения в БД из лабы 4
+    public interface ICraftRepository
+    {
+        Task SaveCraftAsync(List<ItemData> ingredients, CraftResult result, long inferenceMs, float fps);
+        Task<List<CraftResult>> GetRecentCraftsAsync(int count = 10);
+    }
 }

@@ -1,26 +1,41 @@
-using TMPro;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro; // Если используете TextMeshPro
 using CraftSystem.Core;
+using CraftSystem.Data; // Подключаем слой данных
 
 public class UnityXRInteractor : MonoBehaviour, IXRInteractor
 {
     [Header("UI Controls")]
     [SerializeField] private Button craftButton;
-    [SerializeField] private TextMeshProUGUI resultText;
+    [SerializeField] private TextMeshProUGUI resultText; // Или private Text resultText, если используете Legacy Text
     [SerializeField] private GameObject loadingIndicator;
 
     private IAIController _controller;
+    private ICraftRepository _repository;
 
     private void Start()
     {
-        // Точка сборки зависимостей (Composition Root)
+        // Выводим в консоль путь, где лежит файл базы данных SQLite
+        Debug.Log($"[DB Path] База данных сохраняется в: {Application.persistentDataPath}");
+
+        // 1. Точка сборки зависимостей (Composition Root)
         IInputProcessor inputProcessor = new PromptInputProcessor();
         IPredictionService predictionService = new HardcodedDummyAiService();
         IDecisionMaker decisionMaker = new CraftDecisionMaker();
 
-        _controller = new CraftAIController(inputProcessor, predictionService, decisionMaker, this);
+        // Создаем реализацию репозитория SQLite
+        _repository = new SqliteCraftRepository();
+
+        // Передаем репозиторий в контроллер
+        _controller = new CraftAIController(
+            inputProcessor,
+            predictionService,
+            decisionMaker,
+            this,
+            _repository
+        );
 
         if (craftButton != null)
         {
@@ -53,6 +68,6 @@ public class UnityXRInteractor : MonoBehaviour, IXRInteractor
         {
             resultText.text = $"Результат: {result.ItemName}\nТир: {result.Tier}\nОписание: {result.Description}";
         }
-        Debug.Log($"[Craft System] Скрафчен предмет: {result.ItemName}");
+        Debug.Log($"[Craft System] Скрафчен предмет: {result.ItemName} (Сохранено в БД)");
     }
 }
