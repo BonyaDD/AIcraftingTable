@@ -1,0 +1,18 @@
+{
+    "name": "CraftSystem.Tests.Editor",
+    "rootNamespace": "",
+    "references": [
+        "GUID:03fdb39cacdd26a458d6a9ad660879f7"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
