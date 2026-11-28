@@ -1,58 +1,55 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics; // Для Stopwatch
-using System.Linq;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using CraftSystem.Patterns.Behavioral;
 
 namespace CraftSystem.Core
 {
     public class CraftAIController : IAIController
     {
-        private readonly IInputProcessor _inputProcessor;
-        private readonly IPredictionService _predictionService;
-        private readonly IDecisionMaker _decisionMaker;
+        private CraftStrategySO _currentStrategy;
         private readonly IXRInteractor _xrInteractor;
-        private readonly ICraftRepository _repository; // Репозиторий для БД
+        private readonly CraftEventChannelSO _onCraftCompletedChannel;
 
         public CraftAIController(
-            IInputProcessor inputProcessor,
-            IPredictionService predictionService,
-            IDecisionMaker decisionMaker,
+            CraftStrategySO initialStrategy,
             IXRInteractor xrInteractor,
-            ICraftRepository repository)
+            CraftEventChannelSO onCraftCompletedChannel)
         {
-            _inputProcessor = inputProcessor;
-            _predictionService = predictionService;
-            _decisionMaker = decisionMaker;
+            _currentStrategy = initialStrategy;
             _xrInteractor = xrInteractor;
-            _repository = repository;
+            _onCraftCompletedChannel = onCraftCompletedChannel;
+        }
+
+        // Метод для подмены стратегии "на лету" (Hot-Swap)
+        public void SetStrategy(CraftStrategySO newStrategy)
+        {
+            if (newStrategy != null && _currentStrategy != newStrategy)
+            {
+                _currentStrategy = newStrategy;
+                UnityEngine.Debug.Log($"[Strategy Hot-Swap] Активная стратегия изменена на: {_currentStrategy.StrategyName}");
+            }
         }
 
         public async Task<CraftResult> ProcessCraftAsync(List<ItemData> ingredients)
         {
-            if (ingredients == null || ingredients.Count == 0)
-                return _decisionMaker.GetFallbackItem();
+            if (ingredients == null || ingredients.Count == 0 || _currentStrategy == null)
+                return new CraftResult("Куча пыли", 0, "Нет ингредиентов или стратегии", new List<string>(), true);
 
             _xrInteractor.SetLoadingState(true);
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-
-            // Запускаем таймер замера производительности ИИ
             var stopwatch = Stopwatch.StartNew();
             CraftResult result;
 
             try
             {
-                string prompt = _inputProcessor.BuildPrompt(ingredients);
-                string rawJson = await _predictionService.PredictAsync(prompt, cts.Token);
-
-                int avgTier = (int)Math.Round(ingredients.Average(i => i.Tier));
-                result = _decisionMaker.ValidateAndApplyRules(rawJson, avgTier);
+                result = await _currentStrategy.GenerateCraftAsync(ingredients, cts.Token);
             }
             catch
             {
-                // При таймауте или ошибке формируем заглушку какую-то, забыл что за херня выпадает игроку
-                result = _decisionMaker.GetFallbackItem();
+                result = new CraftResult("Куча пыли", 0, "Ошибка генерации", new List<string>(), true);
             }
             finally
             {
@@ -60,11 +57,17 @@ namespace CraftSystem.Core
                 _xrInteractor.SetLoadingState(false);
             }
 
-            // Асинхронно сохраняем результат крафта и метрику времени в SQLite
-            // Передаем базовый FPS или реальный замер из Unity
-            await _repository.SaveCraftAsync(ingredients, result, stopwatch.ElapsedMilliseconds, 60f);
-
             _xrInteractor.DisplayResult(result);
+
+            // Уведомляем всех подписчиков (БД, аналитику, ачивки) через Observer
+            _onCraftCompletedChannel?.RaiseEvent(new CraftCompletedEventArgs
+            {
+                Ingredients = ingredients,
+                Result = result,
+                InferenceMs = stopwatch.ElapsedMilliseconds,
+                CurrentFps = 60f
+            });
+
             return result;
         }
     }
